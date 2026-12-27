@@ -3186,17 +3186,27 @@
       if (quickForm) quickForm.onsubmit = (e) => {
         e.preventDefault();
         const fd = new FormData(quickForm);
-        const title = String(fd.get("title") || "").trim();
-        if (!title) return;
+        const rawTitle = String(fd.get("title") || "").trim();
+        if (!rawTitle) return;
+        const parsed = parseVoiceTask(rawTitle);
+        const explicitCat = fd.get("categoryId");
+        const explicitDue = fd.get("dueDate");
+        const explicitRem = String(fd.get("reminderAt") || "");
+        const title = parsed.title || rawTitle;
+        const dueDate = explicitDue || parsed.dueDate || isoOffset(0);
+        const reminderAt = explicitRem || parsed.reminderAt || "";
+        const categoryId = parsed.matchedCatName ? parsed.categoryId : (explicitCat || parsed.categoryId || null);
+        const isUrgent = (fd.get("isUrgent") === "on") || parsed.isUrgent;
         state.tasks.unshift({
-          id: "t-" + Date.now(), title, categoryId: fd.get("categoryId") || null,
-          dueDate: fd.get("dueDate") || isoOffset(0), isUrgent: fd.get("isUrgent") === "on",
-          myDay: state.view === "today", repeat: "none", done: false, doneDay: null,
-          reminderAt: String(fd.get("reminderAt") || ""), note: "", steps: [], files: [],
+          id: "t-" + Date.now(), title, categoryId,
+          dueDate, isUrgent,
+          myDay: state.view === "today" || dueDate <= isoOffset(0), repeat: "none", done: false, doneDay: null,
+          reminderAt, note: "", steps: [], files: [],
           createdAt: new Date().toISOString(),
         });
         save();
-        toast(`Added "${title}"`);
+        const when = reminderAt ? ` · Due ${fmtShort(dueDate)} ${reminderAt.split("T")[1]}` : ` · Due ${fmtShort(dueDate)}`;
+        toast(`Added "${title}"${parsed.matchedCatName ? " in " + parsed.matchedCatName : ""}${when}${parsed.dateNote || ""}`);
         render();
       };
 
