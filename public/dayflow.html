@@ -1105,8 +1105,11 @@
       } else if (/\b(?:by|at)?\s*midnight\b/i.test(text)) {
         reminderTime = { h: 23, m: 59 };
         text = text.replace(/\b(?:by|at)?\s*midnight\b/gi, " ");
+      } else if (/\b(?:end of (?:the )?(?:business|business hours)|close of business|cob)\b/i.test(text)) {
+        reminderTime = { h: 16, m: 0 };
+        text = text.replace(/\b(?:by|at)?\s*(?:end of (?:the )?(?:business|business hours)|close of business|cob)\b/gi, " ");
       } else if (/\b(?:end of (?:the )?day|eod)\b/i.test(text)) {
-        reminderTime = { h: 17, m: 0 };
+        reminderTime = { h: 16, m: 0 };
         text = text.replace(/\b(?:by|at)?\s*(?:end of (?:the )?day|eod)\b/gi, " ");
       } else if (/\b(?:in the\s+)?morning\b/i.test(text)) {
         reminderTime = { h: 9, m: 0 };
@@ -1160,58 +1163,78 @@
 
       const isoMatch = text.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
       const slashMatch = text.match(/\b(?:on\s+|by\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
-      const monthNameMatch = text.match(/\b(?:on\s+|by\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i);
+      const monthNameMatch = text.match(/\b(?:(?:on|by)\s+)?(?:(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*,?\s*)?(?:the\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/i);
+      const dayMonthMatch = text.match(/\b(?:(?:on|by)\s+)?(?:(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*,?\s*)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s*(\d{4}))?\b/i);
       const dayMatch = text.match(/\b(?:on\s+|by\s+|next\s+|this\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
       const thisYear = new Date().getFullYear();
+      let dateMatched = false;
 
       if (isoMatch) {
         dueDate = makeValidDate(parseInt(isoMatch[1], 10), parseInt(isoMatch[2], 10) - 1, parseInt(isoMatch[3], 10));
         text = text.replace(isoMatch[0], " ");
+        dateMatched = true;
       } else if (monthNameMatch) {
         const mIdx = months[monthNameMatch[1].toLowerCase()];
         const yr = monthNameMatch[3] ? parseInt(monthNameMatch[3], 10) : thisYear;
         dueDate = makeValidDate(yr, mIdx, parseInt(monthNameMatch[2], 10));
         text = text.replace(monthNameMatch[0], " ");
+        dateMatched = true;
+      } else if (dayMonthMatch) {
+        const mIdx = months[dayMonthMatch[2].toLowerCase()];
+        const yr = dayMonthMatch[3] ? parseInt(dayMonthMatch[3], 10) : thisYear;
+        dueDate = makeValidDate(yr, mIdx, parseInt(dayMonthMatch[1], 10));
+        text = text.replace(dayMonthMatch[0], " ");
+        dateMatched = true;
       } else if (slashMatch) {
         let yr = slashMatch[3] ? parseInt(slashMatch[3], 10) : thisYear;
         if (yr < 100) yr += 2000;
         dueDate = makeValidDate(yr, parseInt(slashMatch[1], 10) - 1, parseInt(slashMatch[2], 10));
         text = text.replace(slashMatch[0], " ");
+        dateMatched = true;
       } else if (/\btomorrow\b/i.test(text)) {
         dueDate = isoOffset(1);
         text = text.replace(/\b(?:by|on)?\s*tomorrow\b/gi, " ");
+        dateMatched = true;
       } else if (/\btoday\b/i.test(text)) {
         dueDate = todayIso;
         text = text.replace(/\b(?:by|on)?\s*today\b/gi, " ");
+        dateMatched = true;
       } else if (/\b(?:last\s+(?:day\s+)?of\s+(?:the\s+)?year|end\s+of\s+(?:the\s+)?year|new\s+year'?s?\s+eve|nye)\b/i.test(text)) {
         const now = new Date();
         dueDate = makeValidDate(now.getFullYear(), 11, 31);
         text = text.replace(/\b(?:by|on)?\s*(?:the\s+)?(?:last\s+(?:day\s+)?of\s+(?:the\s+)?year|end\s+of\s+(?:the\s+)?year|new\s+year'?s?\s+eve|nye)\b/gi, " ");
+        dateMatched = true;
       } else if (/\b(?:new\s+year'?s?\s+day|first\s+(?:day\s+)?of\s+(?:the\s+|next\s+)?year)\b/i.test(text)) {
         const now = new Date();
         dueDate = makeValidDate(now.getFullYear() + 1, 0, 1);
         text = text.replace(/\b(?:by|on)?\s*(?:the\s+)?(?:new\s+year'?s?\s+day|first\s+(?:day\s+)?of\s+(?:the\s+|next\s+)?year)\b/gi, " ");
+        dateMatched = true;
       } else if (/\blast\s+(?:day\s+)?(?:of\s+(?:the\s+)?month)?|end\s+of\s+(?:the\s+)?month\b/i.test(text)) {
         const now = new Date();
         const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
         dueDate = `${lastDay.getFullYear()}-${String(lastDay.getMonth() + 1).padStart(2, "0")}-${String(lastDay.getDate()).padStart(2, "0")}`;
         text = text.replace(/\b(?:by|on)?\s*(?:the\s+)?(?:last\s+(?:day\s+)?(?:of\s+(?:the\s+)?month)?|end\s+of\s+(?:the\s+)?month)\b/gi, " ");
+        dateMatched = true;
       } else if (/\bend\s+of\s+(?:the\s+)?week\b/i.test(text)) {
         dueDate = endOfWeekFriday(todayIso);
         text = text.replace(/\b(?:by|on)?\s*(?:the\s+)?end\s+of\s+(?:the\s+)?week\b/gi, " ");
+        dateMatched = true;
       } else if (/\bnext\s+month\b/i.test(text)) {
         const now = new Date();
         const firstNext = new Date(now.getFullYear(), now.getMonth() + 1, 1);
         dueDate = `${firstNext.getFullYear()}-${String(firstNext.getMonth() + 1).padStart(2, "0")}-01`;
         text = text.replace(/\b(?:by|on|in)?\s*next\s+month\b/gi, " ");
+        dateMatched = true;
       } else if (/\bin\s+(\d+)\s*(day|week)s?\b/i.test(text)) {
         const rel = text.match(/\bin\s+(\d+)\s*(day|week)s?\b/i);
         const count = parseInt(rel[1], 10) * (rel[2].toLowerCase() === "week" ? 7 : 1);
         dueDate = isoOffset(count);
         text = text.replace(rel[0], " ");
+        dateMatched = true;
       } else if (/\bnext week\b/i.test(text)) {
         dueDate = isoOffset(7);
         text = text.replace(/\b(?:by|on)?\s*next week\b/gi, " ");
+        dateMatched = true;
       } else if (dayMatch) {
         const target = weekdays.indexOf(dayMatch[1].toLowerCase());
         const nowDay = new Date().getDay();
@@ -1219,6 +1242,12 @@
         if (diff === 0) diff = /\bnext\b/i.test(dayMatch[0]) ? 7 : 0;
         dueDate = isoOffset(diff);
         text = text.replace(dayMatch[0], " ");
+        dateMatched = true;
+      }
+
+      // Default deadline time to end of business hours (4:00 PM) when a date is specified without a clock time
+      if (dateMatched && !reminderTime) {
+        reminderTime = { h: 16, m: 0 };
       }
 
       let reminderAt = "";
